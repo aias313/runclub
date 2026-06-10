@@ -76,7 +76,8 @@ export async function* runAgentTurn(
         }
         if (
           event.type === "content_block_start" &&
-          event.content_block.type === "tool_use"
+          (event.content_block.type === "tool_use" ||
+            event.content_block.type === "server_tool_use")
         ) {
           yield { type: "tool_use", name: event.content_block.name };
         }
@@ -92,6 +93,12 @@ export async function* runAgentTurn(
           content: response.content as unknown as object,
         },
       });
+
+      // Server-side tools (web_search) hit their iteration limit mid-turn:
+      // re-send as-is and the API resumes where it left off.
+      if (response.stop_reason === "pause_turn") {
+        continue;
+      }
 
       if (response.stop_reason !== "tool_use") {
         yield { type: "done" };

@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 export default async function Vendors() {
   const vendors = await prisma.vendor.findMany({
     include: { jobs: { orderBy: { updatedAt: "desc" } } },
-    orderBy: { name: "asc" },
+    orderBy: [{ preferred: "desc" }, { name: "asc" }],
   });
 
   return (
@@ -18,7 +18,14 @@ export default async function Vendors() {
       {vendors.map((v) => (
         <div key={v.id} className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4">
           <div className="flex items-baseline justify-between">
-            <h2 className="font-medium">{v.name}</h2>
+            <h2 className="font-medium">
+              {v.name}
+              {v.preferred && (
+                <span className="ml-2 text-xs rounded-full bg-amber-900/50 text-amber-300 px-2 py-0.5 align-middle">
+                  ★ go-to
+                </span>
+              )}
+            </h2>
             <span className="text-xs uppercase tracking-wide text-zinc-500">
               {v.category}
               {v.rating ? ` · ${"★".repeat(v.rating)}` : ""}

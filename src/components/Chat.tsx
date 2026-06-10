@@ -13,9 +13,14 @@ export default function Chat() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [activity, setActivity] = useState<string | null>(null);
+  const [needsOnboarding, setNeedsOnboarding] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    fetch("/api/profile")
+      .then((r) => r.json())
+      .then((p) => setNeedsOnboarding(!p.complete))
+      .catch(() => {});
     fetch("/api/conversations")
       .then((r) => r.json())
       .then((list: Conversation[]) => {
@@ -42,8 +47,8 @@ export default function Chat() {
     setMessages([]);
   }
 
-  async function send() {
-    const text = input.trim();
+  async function send(textArg?: string) {
+    const text = (textArg ?? input).trim();
     if (!text || busy) return;
     setInput("");
     setBusy(true);
@@ -116,12 +121,32 @@ export default function Chat() {
         .then((r) => r.json())
         .then(setConversations)
         .catch(() => {});
+      fetch("/api/profile")
+        .then((r) => r.json())
+        .then((p) => setNeedsOnboarding(!p.complete))
+        .catch(() => {});
     }
   }
 
   return (
     <div className="flex flex-col flex-1 min-h-0 gap-3">
       <RemindersPanel />
+
+      {needsOnboarding && (
+        <div className="rounded-xl border border-blue-800/60 bg-blue-950/30 px-4 py-3 flex items-center justify-between gap-3 text-sm">
+          <span>
+            👋 New here? Tell Alfred about your home — location, family, go-to
+            providers — so it can find local services for you.
+          </span>
+          <button
+            onClick={() => send("Hi Alfred — let's set up my household profile.")}
+            disabled={busy}
+            className="px-3 py-1.5 rounded-md bg-blue-600 hover:bg-blue-500 disabled:opacity-40 shrink-0 font-medium"
+          >
+            Set up
+          </button>
+        </div>
+      )}
 
       <div className="flex items-center gap-2 text-sm">
         <button

@@ -3,7 +3,14 @@ import { prisma } from "./db";
 import { nextOccurrence } from "./recurrence";
 import { getHouseStatus, houseStatusSummary } from "./houseStatus";
 
-export const toolDefinitions: Anthropic.Tool[] = [
+export const toolDefinitions: Anthropic.ToolUnion[] = [
+  // Server-side tool: runs on Anthropic's infrastructure (no executor here).
+  // Used to find local businesses/services near the household's location.
+  {
+    type: "web_search_20260209",
+    name: "web_search",
+    max_uses: 5,
+  },
   {
     name: "create_task",
     description:
@@ -159,6 +166,79 @@ export const toolDefinitions: Anthropic.Tool[] = [
         notes: { type: "string" },
       },
       required: ["job_id"],
+    },
+  },
+  {
+    name: "get_household_profile",
+    description:
+      "Get the household profile: home address/city/state/zip, household notes, family members, and preferred (go-to) vendors.",
+    input_schema: { type: "object", properties: {} },
+  },
+  {
+    name: "update_household_profile",
+    description:
+      "Update home location details or household notes. Only pass fields to change. Use during onboarding or whenever the user shares home details.",
+    input_schema: {
+      type: "object",
+      properties: {
+        address: { type: "string", description: "Street address" },
+        city: { type: "string" },
+        state: { type: "string" },
+        zip: { type: "string" },
+        notes: { type: "string", description: "Standing household notes (access info, quirks)" },
+      },
+    },
+  },
+  {
+    name: "add_household_member",
+    description: "Add a family/household member (people or pets).",
+    input_schema: {
+      type: "object",
+      properties: {
+        name: { type: "string" },
+        role: { type: "string", description: "e.g. adult, kid, pet" },
+        birthday: { type: "string", description: "ISO date, if shared" },
+        notes: { type: "string", description: "Preferences, allergies, providers they use" },
+      },
+      required: ["name"],
+    },
+  },
+  {
+    name: "update_household_member",
+    description:
+      "Update a household member's details. Only pass fields to change. Empty string clears a field.",
+    input_schema: {
+      type: "object",
+      properties: {
+        member_id: { type: "string" },
+        name: { type: "string" },
+        role: { type: "string" },
+        birthday: { type: "string" },
+        notes: { type: "string" },
+      },
+      required: ["member_id"],
+    },
+  },
+  {
+    name: "update_vendor",
+    description:
+      "Update a vendor: contact info, notes, rating (1-5), or preferred (mark/unmark as the household's go-to provider for that category). Only pass fields to change.",
+    input_schema: {
+      type: "object",
+      properties: {
+        vendor_id: { type: "string" },
+        name: { type: "string" },
+        category: {
+          type: "string",
+          enum: ["plumber", "lawn", "hvac", "cleaning", "electrician", "other"],
+        },
+        phone: { type: "string" },
+        email: { type: "string" },
+        notes: { type: "string" },
+        rating: { type: "number" },
+        preferred: { type: "boolean" },
+      },
+      required: ["vendor_id"],
     },
   },
   {
@@ -356,6 +436,71 @@ export async function executeTool(
         where: { id: String(i.job_id) },
         data,
         include: { vendor: true },
+      });
+    }
+
+    case "get_household_profile": {
+      const [profile, members, preferredVendors] = await Promise.all([
+        prisma.householdProfile.findUnique({ where: { id: "household" } }),
+        prisma.householdMember.findMany({ orderBy: { createdAt: "asc" } }),
+        prisma.vendor.findMany({ where: { preferred: true }, orderBy: { name: "asc" } }),
+      ]);
+      return {
+        profile: profile ?? "not set up yet",
+        members,
+        preferred_vendors: preferredVendors,
+      };
+    }
+
+    case "update_household_profile": {
+      const data: Record<string, unknown> = {};
+      for (const field of ["address", "city", "state", "zip", "notes"] as const) {
+        if (i[field] !== undefined) data[field] = i[field] === "" ? null : String(i[field]);
+      }
+      return prisma.householdProfile.upsert({
+        where: { id: "household" },
+        update: data,
+        create: { id: "household", ...data },
+      });
+    }
+
+    case "add_household_member": {
+      return prisma.householdMember.create({
+        data: {
+          name: String(i.name),
+          role: i.role ? String(i.role) : null,
+          birthday: i.birthday ? parseDate(String(i.birthday), "birthday") : null,
+          notes: i.notes ? String(i.notes) : null,
+        },
+      });
+    }
+
+    case "update_household_member": {
+      const data: Record<string, unknown> = {};
+      if (i.name !== undefined) data.name = String(i.name);
+      if (i.role !== undefined) data.role = i.role === "" ? null : String(i.role);
+      if (i.notes !== undefined) data.notes = i.notes === "" ? null : String(i.notes);
+      if (i.birthday !== undefined) {
+        data.birthday = i.birthday === "" ? null : parseDate(String(i.birthday), "birthday");
+      }
+      return prisma.householdMember.update({
+        where: { id: String(i.member_id) },
+        data,
+      });
+    }
+
+    case "update_vendor": {
+      const data: Record<string, unknown> = {};
+      if (i.name !== undefined) data.name = String(i.name);
+      if (i.category !== undefined) data.category = i.category;
+      if (i.phone !== undefined) data.phone = i.phone === "" ? null : String(i.phone);
+      if (i.email !== undefined) data.email = i.email === "" ? null : String(i.email);
+      if (i.notes !== undefined) data.notes = i.notes === "" ? null : String(i.notes);
+      if (i.rating !== undefined) data.rating = Number(i.rating);
+      if (i.preferred !== undefined) data.preferred = Boolean(i.preferred);
+      return prisma.vendor.update({
+        where: { id: String(i.vendor_id) },
+        data,
       });
     }
 

@@ -10,6 +10,13 @@ Messages API with tool use.
 > Note: this repo also contains a small legacy Flask site (`runclub.py`, `templates/`,
 > `static/`) that predates Alfred and is unrelated to it.
 
+Alfred can also **find local services** ("I need a plumber", "find me a
+hairdresser"): it asks a follow-up question or two, searches the web near your
+home location (Anthropic's server-side `web_search` tool — no extra API key),
+presents options, and saves your pick to the vendor book. First-run
+**onboarding** happens in chat: Alfred interviews you for home location,
+family members, and go-to providers, and remembers them across conversations.
+
 ## Views
 
 - **Chat** (`/`) — talk to Alfred; streaming responses, conversation history, in-app reminders panel
@@ -85,6 +92,11 @@ Calendar + email integration slots in as additional tools — see the `PHASE2`
 comment in `src/lib/tools.ts`. The chat loop needs no changes; new tools are
 just more entries in `toolDefinitions` + cases in `executeTool` (or an MCP
 client connection).
+
+Roadmap beyond that: vendor email outreach (Resend), outbound voice booking
+via VAPI (Alfred finds the salon, a voice agent calls them and books — works
+with any business, no per-platform integration), and direct booking APIs
+(Square/Booksy) where a vendor happens to support them.
 
 ## Dev log
 

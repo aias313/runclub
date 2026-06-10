@@ -7,10 +7,28 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model HouseholdMember {
-  id        String   @id @default(cuid())
-  name      String
+// Singleton (id is always "household") — home details used to localize
+// vendor searches and personalize Alfred.
+model HouseholdProfile {
+  id        String   @id @default("household")
+  address   String?
+  city      String?
+  state     String?
+  zip       String?
+  notes     String?  // gate codes, parking quirks, "dog in backyard", etc.
   createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("household_profile")
+}
+
+model HouseholdMember {
+  id        String    @id @default(cuid())
+  name      String
+  role      String?   // e.g. adult, kid, pet
+  birthday  DateTime?
+  notes     String?   // preferences, allergies, "uses the Booksy app", etc.
+  createdAt DateTime  @default(now()) @map("created_at")
   tasks     Task[]
 
   @@map("household_members")
@@ -73,6 +91,7 @@ model Vendor {
   email     String?
   notes     String?
   rating    Int?
+  preferred Boolean        @default(false) // household favorite / go-to provider
   createdAt DateTime       @default(now()) @map("created_at")
   jobs      VendorJob[]
 

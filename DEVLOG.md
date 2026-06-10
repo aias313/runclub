@@ -80,6 +80,40 @@ the prompt only changes when state actually changes. The IDs in the summary let
 Claude call `complete_task` directly on "mark the garbage done" without a
 `list_tasks` round first.
 
+## 2026-06-10 — Server-side web_search: pause_turn, not tool_use
+
+**Problem:** Adding local-business search. Anthropic's server-side
+`web_search` tool executes on their infrastructure — no executor on our side —
+but it changes the agent loop's contract in two ways: (1) searches appear as
+`server_tool_use` blocks (a different type than `tool_use`, so the
+"Working: …" activity events missed them), and (2) when the server-side loop
+hits its iteration limit mid-turn the response comes back with
+`stop_reason: "pause_turn"`, which our loop treated as terminal — silently
+truncating the turn.
+
+**Chosen:** Emit activity events for both block types, and on `pause_turn`
+just re-send the conversation as-is (assistant content already appended) — the
+API detects the trailing server_tool_use block and resumes automatically. No
+synthetic "continue" message needed. The existing MAX_TOOL_ROUNDS cap doubles
+as the pause_turn continuation limit. Also required upgrading
+`@anthropic-ai/sdk` 0.39 → 0.104 for the `web_search_20260209` tool type and
+widening `toolDefinitions` from `Tool[]` to `ToolUnion[]`.
+
+## 2026-06-10 — Onboarding as prompt state, not app state
+
+**Problem:** Needed an onboarding flow for personal details (home location,
+family, favorite providers) without building a wizard UI or a separate
+onboarding agent.
+
+**Chosen:** Onboarding is a conditional system-prompt section: when the
+profile has no city/zip, the prompt gains interview instructions (location →
+members → go-to providers, save via tools as you go, never block other
+requests). Once `update_household_profile` lands a location, the section
+disappears on the next turn — the conversation itself is the wizard. The only
+UI is a dismissable-by-completion banner in chat that seeds a kickoff message.
+Profile + members + preferred vendors are injected into every prompt (with
+vendor IDs, so "use my usual plumber" needs no lookup roundtrip).
+
 ## 2026-06-10 — Cron schedule vs. ET daylight saving
 
 **Problem:** Spec says daily digest at 7:00 AM ET; Vercel Cron is UTC-only and
