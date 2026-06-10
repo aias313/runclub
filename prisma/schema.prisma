@@ -1,0 +1,123 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model HouseholdMember {
+  id        String   @id @default(cuid())
+  name      String
+  createdAt DateTime @default(now()) @map("created_at")
+  tasks     Task[]
+
+  @@map("household_members")
+}
+
+enum TaskStatus {
+  open
+  done
+  skipped
+}
+
+model Task {
+  id              String           @id @default(cuid())
+  title           String
+  notes           String?
+  assigneeId      String?          @map("assignee_id")
+  assignee        HouseholdMember? @relation(fields: [assigneeId], references: [id])
+  dueDate         DateTime?        @map("due_date")
+  rrule           String?
+  status          TaskStatus       @default(open)
+  lastCompletedAt DateTime?        @map("last_completed_at")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  reminders       Reminder[]
+
+  @@map("tasks")
+}
+
+enum ReminderChannel {
+  in_app
+  email
+}
+
+model Reminder {
+  id        String          @id @default(cuid())
+  taskId    String?         @map("task_id")
+  task      Task?           @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  message   String
+  remindAt  DateTime        @map("remind_at")
+  delivered Boolean         @default(false)
+  channel   ReminderChannel @default(in_app)
+  createdAt DateTime        @default(now()) @map("created_at")
+
+  @@map("reminders")
+}
+
+enum VendorCategory {
+  plumber
+  lawn
+  hvac
+  cleaning
+  electrician
+  other
+}
+
+model Vendor {
+  id        String         @id @default(cuid())
+  name      String
+  category  VendorCategory
+  phone     String?
+  email     String?
+  notes     String?
+  rating    Int?
+  createdAt DateTime       @default(now()) @map("created_at")
+  jobs      VendorJob[]
+
+  @@map("vendors")
+}
+
+enum VendorJobStatus {
+  needed
+  quoted
+  scheduled
+  done
+  cancelled
+}
+
+model VendorJob {
+  id           String          @id @default(cuid())
+  vendorId     String?         @map("vendor_id")
+  vendor       Vendor?         @relation(fields: [vendorId], references: [id])
+  description  String
+  status       VendorJobStatus @default(needed)
+  scheduledFor DateTime?       @map("scheduled_for")
+  cost         Decimal?        @db.Decimal(10, 2)
+  notes        String?
+  createdAt    DateTime        @default(now()) @map("created_at")
+  updatedAt    DateTime        @updatedAt @map("updated_at")
+
+  @@map("vendor_jobs")
+}
+
+model Conversation {
+  id        String    @id @default(cuid())
+  title     String?
+  createdAt DateTime  @default(now()) @map("created_at")
+  messages  Message[]
+
+  @@map("conversations")
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String       @map("conversation_id")
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           String
+  content        Json
+  createdAt      DateTime     @default(now()) @map("created_at")
+
+  @@map("messages")
+}
